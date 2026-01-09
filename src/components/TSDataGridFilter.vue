@@ -125,6 +125,11 @@ import { ColumnDefinition, DataSourceConfig, FilterCondition, FilterOperator } f
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import type { PropType } from 'vue';
 
+// Helper function to get nested value
+const getNestedValue = (obj: any, path: string): any => {
+  return path.split('.').reduce((current, key) => current?.[key], obj);
+};
+
 interface UniqueValue {
   value: any;
   label: string;
@@ -290,7 +295,7 @@ const loadUniqueValues = async (isSearching = false) => {
     let emptyCount = 0;
 
     dataToProcess.forEach(row => {
-      const value = row[props.column];
+      const value = getNestedValue(row, props.column);
       if (value === null || value === undefined || value === '') {
         emptyCount++;
       } else {

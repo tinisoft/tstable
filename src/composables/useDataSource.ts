@@ -257,6 +257,11 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     return { data: [], totalCount: 0 }; // Fix: use totalCount
   };
 
+  // ===== HELPER: GET NESTED VALUE =====
+  const getNestedValue = (obj: any, path: string): any => {
+    return path.split('.').reduce((current, key) => current?.[key], obj);
+  };
+
   // ===== LOAD LOCAL =====
   const loadLocal = (options: LoadOptions): ExtendedDataResult => {
     let result = [...(config.data || [])];
@@ -268,7 +273,7 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
 
       result = result.filter((row) =>
         searchFields.some((field) => {
-          const value = String(row[field] || '').toLowerCase();
+          const value = String(getNestedValue(row, field) || '').toLowerCase();
           return value.includes(searchTerm);
         })
       );
@@ -310,7 +315,14 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     const hasGrouping = options.group && options.group.length > 0;
 
     const queryBuilder = ODataQueryBuilder.fromLoadOptions(options, columns());
-    const odataOptions = queryBuilder.build();
+    let odataOptions = queryBuilder.build();
+
+    // Apply transformRequest if provided
+    if (config.transformRequest) {
+      const transformed = config.transformRequest(options);
+      // Merge transformed params into odataOptions
+      odataOptions = { ...odataOptions, ...transformed };
+    }
 
     console.log('🔷 OData Query Options:', {
       ...odataOptions,
@@ -468,8 +480,8 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     return [...items].sort((a, b) => {
       for (const sort of sorts) {
         const column = columns().find((c) => c.field === sort.field);
-        let aVal = a[sort.field];
-        let bVal = b[sort.field];
+        let aVal = getNestedValue(a, sort.field);
+        let bVal = getNestedValue(b, sort.field);
 
         if (column) {
           // Fix: Use ColumnType enum
@@ -504,7 +516,7 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
 
   // ===== APPLY FILTER =====
   const applyFilter = (row: any, filter: FilterCondition): boolean => {
-    const value = row[filter.field];
+    const value = getNestedValue(row, filter.field);
     const filterValue = filter.value;
 
     // Fix: Use FilterOperator enum (cast for now since strings are used)
@@ -578,6 +590,17 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     throw new GridError(GridErrorCode.OP_EDIT_FAILED, 'Insert operation not supported');
   };
 
+  // ===== HELPER: SET NESTED VALUE =====
+  const setNestedValue = (obj: any, path: string, value: any): void => {
+    const keys = path.split('.');
+    const lastKey = keys.pop()!;
+    const target = keys.reduce((current, key) => {
+      if (!current[key]) current[key] = {};
+      return current[key];
+    }, obj);
+    target[lastKey] = value;
+  };
+
   // ===== UPDATE =====
   const update = async (key: any, values: any): Promise<any> => {
     if (config.customStore?.update) {
@@ -587,9 +610,16 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     // For local data
     if (isLocal.value && config.data) {
       const keyField = String(config.key || 'id');
-      const index = config.data.findIndex((row) => row[keyField] === key);
+      const index = config.data.findIndex((row) => getNestedValue(row, keyField) === key);
       if (index >= 0) {
-        Object.assign(config.data[index], values);
+        // Support nested property updates
+        Object.entries(values).forEach(([path, value]) => {
+          if (path.includes('.')) {
+            setNestedValue(config.data![index], path, value);
+          } else {
+            config.data![index][path] = value;
+          }
+        });
         await reload();
         return config.data[index];
       }
@@ -607,7 +637,7 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     // For local data
     if (isLocal.value && config.data) {
       const keyField = String(config.key || 'id');
-      const index = config.data.findIndex((row) => row[keyField] === key);
+      const index = config.data.findIndex((row) => getNestedValue(row, keyField) === key);
       if (index >= 0) {
         config.data.splice(index, 1);
         await reload();
@@ -625,7 +655,7 @@ export function useDataSource(config: DataSourceConfig, columns: () => ColumnDef
     }
 
     const keyField = String(config.key || 'id');
-    return data.value.find((row) => row[keyField] === key);
+    return data.value.find((row) => getNestedValue(row, keyField) === key);
   };
 
   // ===== WATCH DATA CHANGES =====
