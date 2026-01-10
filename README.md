@@ -123,50 +123,79 @@ import type { ColumnDefinition, DataSourceConfig } from 'tsdatagrid'
 import { ColumnType, Alignment, DataSourceType } from 'tsdatagrid'
 
 const columns = ref<ColumnDefinition[]>([
-  { 
-    field: 'id', 
-    title: 'ID', 
-    type: ColumnType.Number, 
+  {
+    field: 'id',
+    title: 'ID',
+    type: ColumnType.Number,
     width: 80,
     alignment: Alignment.Right
   },
-  { 
-    field: 'name', 
-    title: 'Name', 
-    type: ColumnType.String, 
+  {
+    field: 'name',
+    title: 'Name',
+    type: ColumnType.String,
     width: 200,
     searchable: true
   },
-  { 
-    field: 'email', 
-    title: 'Email', 
-    type: ColumnType.String, 
+  {
+    field: 'email',
+    title: 'Email',
+    type: ColumnType.String,
     width: 250,
     searchable: true
   },
-  { 
-    field: 'salary', 
-    title: 'Salary', 
-    type: ColumnType.Number, 
+  {
+    field: 'salary',
+    title: 'Salary',
+    type: ColumnType.Number,
     width: 120,
     alignment: Alignment.Right,
     formatter: (value) => `$${Number(value).toLocaleString()}`
   },
-  { 
-    field: 'hireDate', 
-    title: 'Hire Date', 
-    type: ColumnType.Date, 
+  {
+    field: 'hireDate',
+    title: 'Hire Date',
+    type: ColumnType.Date,
     width: 130,
     formatter: (value) => new Date(value).toLocaleDateString()
+  },
+  // Example: Nested property
+  {
+    field: 'department.name',
+    title: 'Department',
+    type: ColumnType.String,
+    width: 150,
+    searchable: true
   }
 ])
 
 const dataSource = ref<DataSourceConfig>({
   type: DataSourceType.Local,
   data: [
-    { id: 1, name: 'John Doe', email: 'john@example.com', salary: 75000, hireDate: '2020-01-15' },
-    { id: 2, name: 'Jane Smith', email: 'jane@example.com', salary: 85000, hireDate: '2019-03-22' },
-    { id: 3, name: 'Bob Johnson', email: 'bob@example.com', salary: 95000, hireDate: '2018-07-10' }
+    {
+      id: 1,
+      name: 'John Doe',
+      email: 'john@example.com',
+      salary: 75000,
+      hireDate: '2020-01-15',
+      department: { name: 'Engineering', id: 1 }
+    },
+    {
+      id: 2,
+      name: 'Jane Smith',
+      email: 'jane@example.com',
+      salary: 85000,
+      hireDate: '2019-03-22',
+      department: { name: 'Sales', id: 2 }
+    },
+    {
+      id: 3,
+      name: 'Bob Johnson',
+      email: 'bob@example.com',
+      salary: 95000,
+      hireDate: '2018-07-10',
+      department: { name: 'Marketing', id: 3 }
+    }
   ]
 })
 </script>
@@ -180,14 +209,14 @@ const dataSource = ref<DataSourceConfig>({
 
 ```typescript
 interface ColumnDefinition {
-  field: string                    // Field name in data
+  field: string                    // Field name in data (supports nested paths like 'user.name')
   title: string                    // Column header text
   type?: ColumnType                // Column data type
   width?: number | string          // Column width
   minWidth?: number               // Minimum width
   maxWidth?: number               // Maximum width
   alignment?: Alignment           // Text alignment
-  
+
   // Features
   sortable?: boolean              // Enable sorting (default: true)
   filterable?: boolean            // Enable filtering (default: true)
@@ -196,14 +225,14 @@ interface ColumnDefinition {
   resizable?: boolean             // Enable resizing (default: true)
   searchable?: boolean            // Include in global search
   locked?: boolean                // Prevent hiding/reordering
-  
+
   // Display
   visible?: boolean               // Show/hide column (default: true)
   cssClass?: string              // Custom CSS class
-  
+
   // Custom rendering
   formatter?: (value: any, row: any, column: ColumnDefinition) => string | number
-  
+
   // Editing
   editor?: EditorConfig
   validator?: (value: any) => boolean | string
