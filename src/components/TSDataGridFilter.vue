@@ -515,7 +515,7 @@ const fetchDistinctValuesCustom = async (field: string, searchQuery: string = ''
         // Add search filter if provided
         filter: searchQuery ? [{
           field: field,
-          operator: 'contains',
+          operator: FilterOperator.Contains,
           value: searchQuery,
         }] : undefined,
       });

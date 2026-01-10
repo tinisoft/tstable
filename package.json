@@ -41,6 +41,9 @@
   ],
   "author": "Tinisoft",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/tinisoft/tstable.git"
