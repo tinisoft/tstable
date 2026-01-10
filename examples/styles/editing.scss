@@ -1,0 +1,151 @@
+
+.instructions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.instruction-card {
+  padding: 1rem;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border-radius: 8px;
+  border-left: 3px solid #3b82f6;
+}
+
+.instruction-card h4 {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.875rem;
+  color: #1e40af;
+  font-weight: 600;
+}
+
+.instruction-card p {
+  margin: 0;
+  font-size: 0.813rem;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.edit-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.edit-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem;
+  background: white;
+  border-radius: 6px;
+  border-left: 3px solid #94a3b8;
+  transition: all 0.2s;
+}
+
+.edit-item:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.edit-item--insert {
+  border-left-color: #22c55e;
+  background: #f0fdf4;
+}
+
+.edit-item--update {
+  border-left-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.edit-item--remove {
+  border-left-color: #ef4444;
+  background: #fef2f2;
+}
+
+.edit-badge {
+  padding: 4px 12px;
+  background: #94a3b8;
+  color: white;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.edit-badge--insert { background: #22c55e; }
+.edit-badge--update { background: #3b82f6; }
+.edit-badge--remove { background: #ef4444; }
+
+.edit-details {
+  flex: 1;
+  font-size: 0.875rem;
+  color: #374151;
+}
+
+.edit-details em {
+  color: #6b7280;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.old-value {
+  color: #dc2626;
+  text-decoration: line-through;
+}
+
+.new-value {
+  color: #16a34a;
+  font-weight: 500;
+}
+
+.edit-time {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  flex-shrink: 0;
+}
+
+.stats-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.stats-header h3 {
+  margin: 0;
+}
+
+.clear-btn {
+  padding: 0.5rem 1rem;
+  background: #ef4444;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.clear-btn:hover {
+  background: #dc2626;
+}
+
+.action-btn.primary {
+  background: #3b82f6;
+  color: white;
+}
+
+.action-btn.primary:hover {
+  background: #2563eb;
+}
+
+.action-btn.danger {
+  background: #ef4444;
+  color: white;
+}
+
+.action-btn.danger:hover:not(:disabled) {
+  background: #dc2626;
+}

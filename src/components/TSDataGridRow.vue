@@ -22,8 +22,8 @@
       :key="column.field"
       :column="column"
       :row="row"
-      :row-key="row[keyField]"
-      :value="row[column.field]"
+      :row-key="getNestedValue(row, keyField)"
+      :value="getNestedValue(row, column.field)"
       :editing="isEditing(column.field)"
       @edit="handleEdit(column.field)"
       @save="handleSave(column.field, $event)"
@@ -80,6 +80,11 @@ const emit = defineEmits<{
   (e: 'cell-cancel'): void;
 }>();
 
+// Helper function to get nested value
+const getNestedValue = (obj: any, path: string): any => {
+  return path.split('.').reduce((current, key) => current?.[key], obj);
+};
+
 // Computed
 const isSelected = computed(() => {
   return props.selectionState?.isSelected(props.row) || false;
@@ -88,7 +93,7 @@ const isSelected = computed(() => {
 // Methods
 const isEditing = (field: string): boolean => {
   // ✅ Call isCellEditing with rowKey and field
-  const editing = props.editingState?.isCellEditing?.(props.row[props.keyField], field) || false;
+  const editing = props.editingState?.isCellEditing?.(getNestedValue(props.row, props.keyField), field) || false;
   return editing;
 };
 
@@ -127,11 +132,11 @@ const handleCellClick = (column: ColumnDefinition) => {
 };
 
 const handleEdit = (field: string) => {
-  emit('cell-edit', props.row[props.keyField], field);
+  emit('cell-edit', getNestedValue(props.row, props.keyField), field);
 };
 
 const handleSave = (field: string, value: any) => {
-  emit('cell-save', props.row[props.keyField], field, value);
+  emit('cell-save', getNestedValue(props.row, props.keyField), field, value);
 };
 
 const handleCancel = () => {
