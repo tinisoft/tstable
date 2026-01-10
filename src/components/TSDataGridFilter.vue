@@ -24,7 +24,7 @@
             v-model="searchTerm"
             type="text"
             class="ts-datagrid-filter__search-input"
-            :placeholder="isODataSource ? 'Search all values on server...' : 'Search...'"
+            :placeholder="isServerSource ? 'Search all values...' : 'Search...'"
             ref="searchInput"
             @input="handleSearchInput"
           />
@@ -55,7 +55,7 @@
           <!-- Loading State -->
           <div v-if="loading" class="ts-datagrid-filter__loading">
             <div class="ts-datagrid-filter__spinner" />
-            <span>{{ searchTerm ? 'Searching server...' : 'Loading values...' }}</span>
+            <span>{{ searchTerm ? 'Searching...' : (isServerSource ? 'Loading from server...' : 'Loading values...') }}</span>
           </div>
 
           <!-- Values List -->
@@ -192,6 +192,10 @@ const isODataSource = computed(() => {
   return props.dataSource?.type === 'odata' && props.dataSource?.url;
 });
 
+const isServerSource = computed(() => {
+  return isODataSource.value || (props.dataSource?.type === 'custom' && props.dataSource?.customStore?.load);
+});
+
 const panelStyle = computed(() => {
   const { x, y } = props.position;
   const panelWidth = 320;
@@ -227,7 +231,7 @@ const panelStyle = computed(() => {
 });
 
 const displayedValues = computed(() => {
-  if (!isODataSource.value && searchTerm.value) {
+  if (!isServerSource.value && searchTerm.value) {
     const search = searchTerm.value.toLowerCase();
     return uniqueValues.value.filter(item =>
       item.label.toLowerCase().includes(search)
@@ -256,9 +260,9 @@ const isSomeSelected = computed(() => {
   return selectedCount.value > 0 && !isAllSelected.value;
 });
 
-// ✅ Handle search input with debounce for OData
+// ✅ Handle search input with debounce for server sources
 const handleSearchInput = () => {
-  if (!isODataSource.value) {
+  if (!isServerSource.value) {
     return;
   }
 
@@ -273,7 +277,7 @@ const handleSearchInput = () => {
 
 const clearSearch = () => {
   searchTerm.value = '';
-  if (isODataSource.value) {
+  if (isServerSource.value) {
     loadUniqueValues();
   }
 };
@@ -287,6 +291,9 @@ const loadUniqueValues = async (isSearching = false) => {
 
     if (isODataSource.value) {
       dataToProcess = await fetchDistinctValuesOData(props.column, searchTerm.value);
+    } else if (props.dataSource?.type === 'custom' && props.dataSource?.customStore?.load) {
+      // For custom data sources, try to load more data to get better distinct values
+      dataToProcess = await fetchDistinctValuesCustom(props.column, searchTerm.value);
     } else {
       dataToProcess = props.data;
     }
@@ -374,16 +381,19 @@ const fetchDistinctValuesOData = async (field: string, searchQuery: string = '')
 const tryApplyGroupBy = async (field: string, searchQuery: string): Promise<any[] | null> => {
   if (!props.dataSource?.url) return null;
 
-  let applyQuery = `groupby((${field}),aggregate($count as Count))`;
+  // Convert nested property to OData navigation path (e.g., eventType.name -> eventType/name)
+  const odataPath = field.replace(/\./g, '/');
+
+  let applyQuery = `groupby((${odataPath}),aggregate($count as Count))`;
 
   if (searchQuery) {
-    const filterExpr = `contains(tolower(${field}), '${searchQuery.toLowerCase().replace(/'/g, "''")}')`;
+    const filterExpr = `contains(tolower(${odataPath}), '${searchQuery.toLowerCase().replace(/'/g, "''")}')`;
     applyQuery = `filter(${filterExpr})/${applyQuery}`;
   }
 
   const params = new URLSearchParams({
     '$apply': applyQuery,
-    '$orderby': field,
+    '$orderby': odataPath,
   });
 
   const url = `${props.dataSource.url}${props.dataSource.url.includes('?') ? '&' : '?'}${params}`;
@@ -402,20 +412,58 @@ const tryApplyGroupBy = async (field: string, searchQuery: string): Promise<any[
   }
 
   const result = await response.json();
-  return (result.value || []).map((item: any) => ({ [field]: item[field] }));
+
+  // Map the result back to nested property structure
+  return (result.value || []).map((item: any) => {
+    const obj: any = {};
+    // Navigate through the nested path and get the value
+    const parts = field.split('.');
+    let value = item;
+    for (const part of parts) {
+      value = value?.[part];
+    }
+
+    // Create a nested object structure matching the field path
+    let current = obj;
+    for (let i = 0; i < parts.length - 1; i++) {
+      current[parts[i]] = {};
+      current = current[parts[i]];
+    }
+    current[parts[parts.length - 1]] = value;
+
+    return obj;
+  });
 };
 
 const fetchSampleData = async (field: string, searchQuery: string): Promise<any[]> => {
   if (!props.dataSource?.url) return [];
 
+  // Convert nested property to OData navigation path
+  const odataPath = field.replace(/\./g, '/');
+
+  // For nested properties, we need to expand the parent and select the nested field
+  const parts = field.split('.');
+  let selectParam = field;
+  let expandParam = '';
+
+  if (parts.length > 1) {
+    // e.g., eventType.name -> expand=eventType&select=eventType/name
+    expandParam = parts[0];
+    selectParam = odataPath;
+  }
+
   const params = new URLSearchParams({
-    '$select': field,
     '$top': '5000',
-    '$orderby': field
+    '$orderby': odataPath
   });
 
+  if (expandParam) {
+    params.append('$expand', expandParam);
+  }
+  params.append('$select', selectParam);
+
   if (searchQuery) {
-    const filterExpr = `contains(tolower(${field}), '${searchQuery.toLowerCase().replace(/'/g, "''")}')`;
+    const filterExpr = `contains(tolower(${odataPath}), '${searchQuery.toLowerCase().replace(/'/g, "''")}')`;
     params.append('$filter', filterExpr);
   }
 
@@ -436,6 +484,96 @@ const fetchSampleData = async (field: string, searchQuery: string): Promise<any[
 
   const result = await response.json();
   return result.value || result.data || [];
+};
+
+// ✅ Fetch distinct values from Custom Store (DevExpress pattern)
+const fetchDistinctValuesCustom = async (field: string, searchQuery: string = ''): Promise<any[]> => {
+  if (!props.dataSource?.customStore) return props.data;
+
+  console.log('🔍 Fetching distinct values from custom store for:', field, searchQuery ? `(search: "${searchQuery}")` : '');
+
+  try {
+    // Method 1: Check if custom store provides a distinctValues method
+    if (props.dataSource.customStore.distinctValues) {
+      console.log('✅ Using custom store distinctValues method');
+      const distinctData = await props.dataSource.customStore.distinctValues(field, searchQuery);
+      console.log('✅ Got', distinctData.length, 'distinct values from custom method');
+      return distinctData;
+    }
+
+    // Method 2: DevExpress pattern - Use group parameter in load
+    if (props.dataSource.customStore.load) {
+      console.log('✅ Using DevExpress pattern - load with group parameter');
+      const result = await props.dataSource.customStore.load({
+        skip: 0,
+        take: 0, // Don't need rows, just grouped values
+        requireTotalCount: false,
+        group: [{
+          field: field,
+          expanded: false,
+        }],
+        // Add search filter if provided
+        filter: searchQuery ? [{
+          field: field,
+          operator: 'contains',
+          value: searchQuery,
+        }] : undefined,
+      });
+
+      // If result has grouped data, extract the group keys
+      if (result.data && Array.isArray(result.data)) {
+        console.log('✅ Got', result.data.length, 'grouped results');
+
+        // Check if data is already in grouped format (GroupedRow[])
+        if (result.data.length > 0 && result.data[0].isGroup) {
+          console.log('✅ Data is in grouped format, extracting distinct values');
+
+          // For grouped data, we only need one representative item per group for the filter
+          // Build objects with just the field we need
+          return result.data.map((group: any) => {
+            // Create an object with the nested field structure
+            const obj: any = {};
+            const parts = field.split('.');
+
+            // Build nested structure if needed
+            if (parts.length > 1) {
+              let current = obj;
+              for (let i = 0; i < parts.length - 1; i++) {
+                current[parts[i]] = {};
+                current = current[parts[i]];
+              }
+              current[parts[parts.length - 1]] = group.value;
+            } else {
+              obj[field] = group.value;
+            }
+
+            return obj;
+          });
+        }
+
+        // Otherwise return the data as-is for local grouping
+        return result.data;
+      }
+
+      // Method 3: Fallback - Load large sample
+      console.log('⚠️ Group parameter not supported, loading large sample...');
+      const fallbackResult = await props.dataSource.customStore.load({
+        skip: 0,
+        take: 5000,
+        requireTotalCount: false,
+      });
+
+      const data = fallbackResult.data || [];
+      console.log('✅ Loaded', data.length, 'rows from custom store for distinct values');
+      return data;
+    }
+
+    return props.data;
+  } catch (error) {
+    console.error('❌ Failed to fetch distinct values from custom store:', error);
+    // Fallback to currently loaded data
+    return props.data;
+  }
 };
 
 const formatValue = (value: any): string => {
@@ -534,7 +672,7 @@ onMounted(async () => {
 });
 
 watch(() => props.data.length, () => {
-  if (props.visible && !isODataSource.value) {
+  if (props.visible && !isServerSource.value) {
     loadUniqueValues();
   }
 });

@@ -158,28 +158,31 @@ export interface ODataConfig {
 export interface CustomStoreConfig<T = any> {
   /** Load data */
   load: (options: LoadOptions) => Promise<DataResult<T>> | DataResult<T>
-  
+
   /** Insert row */
   insert?: (values: Partial<T>) => Promise<T> | T
-  
+
   /** Update row */
   update?: (key: any, values: Partial<T>) => Promise<T> | T
-  
+
   /** Remove row */
   remove?: (key: any) => Promise<void> | void
-  
+
   /** Get by key */
   byKey?: (key: any) => Promise<T | undefined> | T | undefined
-  
+
   /** Total count */
   totalCount?: (options: LoadOptions) => Promise<number> | number
-  
+
+  /** Get distinct values for a field (for filter dropdowns) */
+  distinctValues?: (field: string, searchQuery?: string) => Promise<any[]> | any[]
+
   /** Key expression */
   key?: keyof T | string
-  
+
   /** Cache enabled */
   cacheEnabled?: boolean
-  
+
   /** Cache expiration (ms) */
   cacheExpiration?: number
 }

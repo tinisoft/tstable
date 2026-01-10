@@ -404,6 +404,91 @@ const dataSource = computed<DataSourceConfig>(() => ({
     load: async (options: any) => {
       loading.value = true;
       try {
+        // ✅ DevExpress pattern: Check if this is a groupby request for distinct values
+        if (options.group && Array.isArray(options.group) && options.group.length > 0) {
+          const groupField = options.group[0].field;
+          console.log('📊 Group request detected for field:', groupField);
+
+          // Load larger dataset for grouping
+          const params = new URLSearchParams({
+            pageNumber: '1',
+            pageSize: '1000', // Load more data to get all distinct values
+          });
+
+          const headers: Record<string, string> = {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          };
+
+          if (bearerToken.value) {
+            headers['Authorization'] = `Bearer ${bearerToken.value}`;
+          }
+
+          const response = await fetch(`${apiEndpoint}?${params.toString()}`, {
+            method: 'GET',
+            headers,
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const result = await response.json();
+          const items = result.data?.items || [];
+
+          console.log(`✅ Loaded ${items.length} items for grouping by ${groupField}`);
+
+          // Apply search filter if provided
+          let filteredItems = items;
+          if (options.filter && Array.isArray(options.filter)) {
+            const filter = options.filter[0];
+            if (filter.operator === 'contains') {
+              const searchLower = String(filter.value).toLowerCase();
+              filteredItems = items.filter((item: any) => {
+                const value = getNestedValue(item, filter.field);
+                return value && String(value).toLowerCase().includes(searchLower);
+              });
+            }
+          }
+
+          // ✅ Perform grouping: Extract unique values for the field
+          const uniqueValuesMap = new Map<any, any[]>();
+
+          filteredItems.forEach((item: any) => {
+            const value = getNestedValue(item, groupField);
+            const key = value === null || value === undefined ? '__null__' : String(value);
+
+            if (!uniqueValuesMap.has(key)) {
+              uniqueValuesMap.set(key, []);
+            }
+            uniqueValuesMap.get(key)!.push(item);
+          });
+
+          // ✅ Return grouped data in DevExpress format
+          const groupedData = Array.from(uniqueValuesMap.entries()).map(([key, groupItems]) => {
+            const actualValue = key === '__null__' ? null : groupItems[0] ? getNestedValue(groupItems[0], groupField) : null;
+
+            return {
+              key: key,
+              items: groupItems,
+              count: groupItems.length,
+              value: actualValue,
+              field: groupField,
+              isGroup: true,
+              level: 0,
+              expanded: false,
+            };
+          });
+
+          console.log(`✅ Grouped into ${groupedData.length} unique values`);
+
+          return {
+            data: groupedData,
+            totalCount: groupedData.length,
+          };
+        }
+
+        // Regular data loading for grid
         const pageNumber = options.skip ? Math.floor(options.skip / (options.take || 10)) + 1 : 1;
         const pageSize = options.take || 10;
 
@@ -453,6 +538,56 @@ const dataSource = computed<DataSourceConfig>(() => ({
         throw error;
       } finally {
         loading.value = false;
+      }
+    },
+
+    // ✅ Efficient distinct values fetching using groupby
+    distinctValues: async (field: string, searchQuery?: string) => {
+      try {
+        console.log('🔍 Fetching distinct values for:', field, searchQuery || '');
+
+        // Load large dataset for grouping (adjust pageSize based on expected unique values)
+        const params = new URLSearchParams({
+          pageNumber: '1',
+          pageSize: '1000', // Load more data to get better distinct values
+        });
+
+        const headers: Record<string, string> = {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        };
+
+        if (bearerToken.value) {
+          headers['Authorization'] = `Bearer ${bearerToken.value}`;
+        }
+
+        const response = await fetch(`${apiEndpoint}?${params.toString()}`, {
+          method: 'GET',
+          headers,
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+
+        const result = await response.json();
+        const items = result.data?.items || [];
+
+        console.log(`✅ Loaded ${items.length} items for distinct value extraction`);
+
+        // If searching, filter the items
+        if (searchQuery) {
+          const searchLower = searchQuery.toLowerCase();
+          return items.filter((item: any) => {
+            const value = getNestedValue(item, field);
+            return value && String(value).toLowerCase().includes(searchLower);
+          });
+        }
+
+        return items;
+      } catch (error) {
+        console.error('❌ Failed to fetch distinct values:', error);
+        return [];
       }
     },
   },
